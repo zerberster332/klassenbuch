@@ -154,10 +154,16 @@ td.hot{color:var(--bad);font-weight:800}
 table.mx td,table.mx th{min-width:40px}
 table.mx td{font-weight:700;font-size:13px;cursor:pointer}
 table.mx th small{display:block;font-weight:400}
-.measrow{padding:8px 0;border-bottom:1px solid var(--line)}
-.measin{gap:6px;margin-top:4px}
-.measin input{margin:0;min-width:0;flex:1;text-align:center;padding:10px 4px}
-.measin input.note{flex:0 0 66px;border-color:var(--pri);font-weight:700}
+.measrow{display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid var(--line)}
+.mname{flex:0 0 88px;min-width:0;display:flex;flex-direction:column;line-height:1.2}
+.mname .sub{font-size:12px}
+.measin{display:flex;gap:4px;flex:1;min-width:0}
+.measin input{margin:0;min-width:0;flex:1;text-align:center;padding:8px 2px;height:40px}
+.measin input.note{flex:0 0 52px;border-color:var(--pri);font-weight:700}
+.measin input.best{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,var(--bg));font-weight:700}
+.msearch{position:sticky;top:-12px;z-index:2;background:var(--card);margin:0 -16px;padding:8px 16px;border-bottom:1px solid var(--line)}
+.msearch input{margin:0}
+.msettings summary{padding:4px 0 8px}
 #print{display:none}
 @media print{
   body>*:not(#print){display:none!important}
@@ -1137,7 +1143,7 @@ document.addEventListener('keydown', e => {
   }
   // Messungen: Enter springt in derselben Spalte (gleicher Versuch) zum nächsten Schüler
   if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('min')) {
-    e.preventDefault(); const all = [...document.querySelectorAll(`#measRows .min[data-col="${e.target.dataset.col}"]`)]; const i = all.indexOf(e.target);
+    e.preventDefault(); const all = [...document.querySelectorAll(`#measRows .min[data-col="${e.target.dataset.col}"]`)].filter(x => x === e.target || x.offsetParent); const i = all.indexOf(e.target);
     if (all[i + 1]) { all[i + 1].focus(); all[i + 1].select(); } else e.target.blur();
   }
 });
@@ -1152,19 +1158,24 @@ function measNum(s) {
   return parseFloat(p[0] + (p[1] != null ? '.' + p[1] : ''));
 }
 const measTries = m => Math.min(5, Math.max(1, +m.tries || 3));
+// Nummer des besten Versuchs (0 = keiner / Bestwert ausgeschaltet)
+function measBestIdx(m, sid) {
+  if (!m.better) return 0;
+  const v = m.vals[sid] || {}; let best = null, idx = 0;
+  for (let i = 1; i <= measTries(m); i++) { const n = measNum(v[i]); if (n == null) continue; if (best == null || (m.better === 'low' ? n < best : n > best)) { best = n; idx = i; } }
+  return idx;
+}
 function measBest(m, sid) {
-  if (!m.better) return '';
-  const v = m.vals[sid] || {}; let best = null, raw = '';
-  for (let i = 1; i <= measTries(m); i++) { const n = measNum(v[i]); if (n == null) continue; if (best == null || (m.better === 'low' ? n < best : n > best)) { best = n; raw = v[i]; } }
-  return raw;
+  const i = measBestIdx(m, sid); return i ? (m.vals[sid] || {})[i] : '';
 }
 const measLine = (m, sid) => { const v = m.vals[sid] || {}; return Array.from({ length: measTries(m) }, (_, i) => v[i + 1] || '–').join(' / ') + (m.unit ? ' ' + m.unit : ''); };
 function measRows(c, m) {
   const n = measTries(m);
   return sortStudents(c.students).map(s => {
-    const v = m.vals[s.id] || {}, g = db.grades.find(x => x.groupId === m.id && x.studentId === s.id), best = measBest(m, s.id);
-    return `<div class="measrow ${isAway(s, m.date) ? 'away' : ''}"><div class="row"><span class="grow ell">${gradeName(c, s)}</span><span class="sub" id="mb_${s.id}">${best ? 'Bestwert ' + h(best) : ''}</span></div>
-      <div class="row measin">${Array.from({ length: n }, (_, i) => `<input class="min" data-col="${i + 1}" data-sid="${s.id}" value="${h(v[i + 1] || '')}" placeholder="V${i + 1}" inputmode="decimal" autocomplete="off" enterkeyhint="next" onchange="A.measSave()" aria-label="Versuch ${i + 1}">`).join('')}<input class="min note" data-col="g" data-sid="${s.id}" value="${h(g ? g.label : '')}" placeholder="Note" autocomplete="off" autocapitalize="off" enterkeyhint="next" onchange="A.measSave()" aria-label="Note"></div></div>`;
+    const v = m.vals[s.id] || {}, g = db.grades.find(x => x.groupId === m.id && x.studentId === s.id), bi = measBestIdx(m, s.id);
+    const [n1, n2] = c.type === 'sport' ? [s.first, s.last] : [s.last, s.first];
+    return `<div class="measrow ${isAway(s, m.date) ? 'away' : ''}" data-name="${h((s.first + ' ' + s.last).toLowerCase())}"><div class="mname"><b class="ell">${h(n1)}</b><span class="sub ell">${h(n2)}</span></div>
+      <div class="measin">${Array.from({ length: n }, (_, i) => `<input class="min ${bi === i + 1 ? 'best' : ''}" data-col="${i + 1}" data-sid="${s.id}" value="${h(v[i + 1] || '')}" placeholder="V${i + 1}" inputmode="decimal" autocomplete="off" enterkeyhint="next" onchange="A.measSave()" aria-label="Versuch ${i + 1}">`).join('')}<input class="min note" data-col="g" data-sid="${s.id}" value="${h(g ? g.label : '')}" placeholder="Note" autocomplete="off" autocapitalize="off" enterkeyhint="next" onchange="A.measSave()" aria-label="Note"></div></div>`;
   }).join('');
 }
 A.editMeasure = (cid, mid) => {
@@ -1172,12 +1183,13 @@ A.editMeasure = (cid, mid) => {
   if (!c.students.length) return toast('Bitte zuerst Schüler anlegen.');
   const m = (mid && db.measures.find(x => x.id === mid)) || { id: uid(), classId: cid, title: '', date: today(), unit: '', tries: 3, better: 'low', vals: {} };
   const opt = (list, cur) => list.map(([v, l]) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${l}</option>`).join('');
-  openModal(mid ? 'Messung' : 'Neue Messung', `<label>Titel<input name="title" value="${h(m.title)}" placeholder="z. B. Sprint 50 m, 100 m Brust, Schlagballwurf" autocomplete="off" onchange="A.measSave()" ${mid ? '' : 'autofocus'}></label>
+  openModal(mid ? (m.title || 'Messung') : 'Neue Messung', `<details class="msettings" ${mid ? '' : 'open'}><summary>⚙ Titel, Datum, Einheit, Versuche${mid ? ` <span class="sub">· ${fmtDate(m.date)} · ${measTries(m)} Versuche${m.unit ? ' · ' + h(m.unit) : ''}</span>` : ''}</summary><label>Titel<input name="title" value="${h(m.title)}" placeholder="z. B. Sprint 50 m, 100 m Brust, Schlagballwurf" autocomplete="off" onchange="A.measSave()" ${mid ? '' : 'autofocus'}></label>
     <div class="grid2"><label>Datum<input type="date" name="date" value="${m.date}" onchange="A.measSave()"></label>
     <label>Einheit (optional)<input name="unit" value="${h(m.unit || '')}" placeholder="s, m, cm …" autocomplete="off" autocapitalize="off" onchange="A.measSave()"></label>
     <label>Versuche<select name="tries" onchange="A.measSave(true)">${opt([1, 2, 3, 4, 5].map(n => [n, n]), measTries(m))}</select></label>
     <label>Bestwert<select name="better" onchange="A.measSave(true)">${opt([['low', 'kleinster (Zeit)'], ['high', 'größter (Weite, Höhe)'], ['', 'nicht anzeigen']], m.better || '')}</select></label></div>
-    <p class="hint">Jede Eingabe wird sofort gespeichert. Enter springt zum nächsten Schüler im selben Versuch. Zeiten über einer Minute: 1:05,3 oder 1,05,3. Das Feld „Note“ kannst du leer lassen und später nachtragen; eingetragene Noten zählen als kleiner Leistungsnachweis mit dem Titel der Messung. Wer keinen Wert und keine Note hat, erscheint automatisch im Tab „To-dos“ unter „Nachholen“.</p>
+    <p class="hint">Jede Eingabe wird sofort gespeichert. Enter springt zum nächsten Schüler im selben Versuch. Zeiten über einer Minute: 1:05,3 oder 1,05,3. Das Feld „Note“ kannst du leer lassen und später nachtragen; eingetragene Noten zählen als kleiner Leistungsnachweis mit dem Titel der Messung. Wer keinen Wert und keine Note hat, erscheint automatisch im Tab „To-dos“ unter „Nachholen“. Der beste Versuch ist grün umrandet.</p></details>
+    <div class="msearch"><input type="search" id="mq" placeholder="🔍 Schüler suchen …" autocomplete="off" oninput="A.measFilter(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();A.measJump()}" aria-label="Schüler in der Messung suchen"></div>
     <div id="measRows">${measRows(c, m)}</div>`, {
     cancelLabel: 'Fertig',
     onDelete: async () => {
@@ -1188,6 +1200,17 @@ A.editMeasure = (cid, mid) => {
     }
   });
   measOpen = { m, cid };
+};
+// Suche in der Messliste: blendet nicht passende Schüler aus (Vor- oder Nachname, mehrere Wörter möglich).
+A.measFilter = q => {
+  const w = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  document.querySelectorAll('#measRows .measrow').forEach(r => { r.style.display = w.every(x => r.dataset.name.includes(x)) ? '' : 'none'; });
+};
+// Enter im Suchfeld: zum ersten leeren Versuch des ersten Treffers springen.
+A.measJump = () => {
+  const row = [...document.querySelectorAll('#measRows .measrow')].find(r => r.style.display !== 'none'); if (!row) return;
+  const ins = [...row.querySelectorAll('.min')], t = ins.find(i => !i.value && i.dataset.col !== 'g') || ins[0];
+  t.focus(); t.select();
 };
 A.measSave = rerender => {
   if (!measOpen || !db) return;
@@ -1212,7 +1235,8 @@ A.measSave = rerender => {
   if (!db.measures.includes(m)) { if (m.title || Object.keys(m.vals).length || db.grades.some(g => g.groupId === m.id)) db.measures.push(m); else return; }
   persist();
   if (rerender) document.getElementById('measRows').innerHTML = measRows(c, m);
-  else c.students.forEach(s => { const el = document.getElementById('mb_' + s.id), b = measBest(m, s.id); if (el) el.textContent = b ? 'Bestwert ' + b : ''; });
+  else document.querySelectorAll('#measRows .min').forEach(i => { if (i.dataset.col !== 'g') i.classList.toggle('best', measBestIdx(m, i.dataset.sid) === +i.dataset.col); });
+  if (rerender) { const q = document.getElementById('mq'); if (q && q.value) A.measFilter(q.value); }
   render();
   if (bad) toast('Ungültige Note (rot markiert) wurde nicht gespeichert.');
 };
