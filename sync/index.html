@@ -1083,7 +1083,8 @@ function tabGrades(c) {
     <p class="hint">Gewichtung groß : klein = ${c.wBig} : ${c.wSmall}. Tendenzen: 2+ = 1,75 · 2− = 2,25.</p></div>
     <button class="btn block" onclick="A.exportCsv('${c.id}')">⬇︎ Export als CSV (Noten + alle Einträge)</button>` : ''}`;
 }
-// Namen in Noten- und Messlisten: in Sportklassen Vorname zuerst (Sortierung bleibt nach Nachname).
+// Noten- und Messlisten: in Sportklassen nach Vorname sortiert und Vorname zuerst, sonst nach Nachname.
+const gradeSort = c => c.type === 'sport' ? [...c.students].sort((a, b) => (a.first + ' ' + a.last).localeCompare(b.first + ' ' + b.last, 'de')) : sortStudents(c.students);
 const gradeName = (c, s) => c.type === 'sport' ? `<b>${h(s.first)}</b> ${h(s.last)}` : `<b>${h(s.last)}</b>, ${h(s.first)}`;
 function kindOptions(sel) { return KINDS.map(([k]) => `<option ${k === sel ? 'selected' : ''}>${k}</option>`).join(''); }
 function catSelect(sel) { return `<select name="cat"><option value="gross" ${sel === 'gross' ? 'selected' : ''}>groß (Schulaufgabe)</option><option value="klein" ${sel === 'klein' ? 'selected' : ''}>klein (Ex, Abfrage, Referat …)</option></select>`; }
@@ -1111,7 +1112,7 @@ A.editGroup = (cid, gid) => {
     <label>Datum<input type="date" name="date" value="${g0.date}"></label></div>
     <label>Gewicht innerhalb der Kategorie<input name="weight" type="number" step="0.5" min="0.5" value="${g0.weight}"></label>
     <p class="hint">Noten 1–6, Tendenz mit + oder − (z. B. 2-). Leer lassen = keine Note (z. B. gefehlt). Enter springt zum nächsten Feld.</p>
-    ${sortStudents(c.students).map(s => `<div class="gi-row"><span class="ell">${gradeName(c, s)}</span><input class="gin" name="g_${s.id}" value="${h(val(s.id))}" autocomplete="off" autocapitalize="off" enterkeyhint="next" oninput="A.liveAvg()"></div>`).join('')}
+    ${gradeSort(c).map(s => `<div class="gi-row"><span class="ell">${gradeName(c, s)}</span><input class="gin" name="g_${s.id}" value="${h(val(s.id))}" autocomplete="off" autocapitalize="off" enterkeyhint="next" oninput="A.liveAvg()"></div>`).join('')}
     <p class="hint" id="liveAvg" style="margin-top:10px"></p>`, {
     onSave: f => {
       const vals = []; let bad = false;
@@ -1171,7 +1172,7 @@ function measBest(m, sid) {
 const measLine = (m, sid) => { const v = m.vals[sid] || {}; return Array.from({ length: measTries(m) }, (_, i) => v[i + 1] || '–').join(' / ') + (m.unit ? ' ' + m.unit : ''); };
 function measRows(c, m) {
   const n = measTries(m);
-  return sortStudents(c.students).map(s => {
+  return gradeSort(c).map(s => {
     const v = m.vals[s.id] || {}, g = db.grades.find(x => x.groupId === m.id && x.studentId === s.id), bi = measBestIdx(m, s.id);
     const [n1, n2] = c.type === 'sport' ? [s.first, s.last] : [s.last, s.first];
     return `<div class="measrow ${isAway(s, m.date) ? 'away' : ''}" data-name="${h((s.first + ' ' + s.last).toLowerCase())}"><div class="mname"><b class="ell">${h(n1)}</b><span class="sub ell">${h(n2)}</span></div>
