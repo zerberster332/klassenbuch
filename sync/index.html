@@ -611,8 +611,8 @@ function tabStudents(c) {
     const chips = attChips(stats(c, s.id));
     return `<div class="item mrow ${away ? 'away' : ''}"><div class="grow tap" onclick="location.hash='#/s/${c.id}/${s.id}'"><div class="ell"><b>${h(s.last)}</b>, ${h(s.first)}</div><div class="sub">${awayBadge(s) + exemptBadge(s)} ${chips || (away || isExempt(s) ? '' : '–')}</div></div>
       <span class="chev">›</span></div>`; }).join('');
-  const nAway = sts.length - activeCount(c);
-  return `${sts.length ? `${sport ? '' : dateBar()}<div class="card"><b>${activeCount(c)} Schüler</b>${nAway ? ` <span class="sub">· ${nAway} länger abwesend (nicht mitgezählt)</span>` : ''}</div>
+  const nAway = sts.filter(s => isAway(s, d)).length;
+  return `${sts.length ? `${sport ? '' : dateBar()}<div class="card">${presenceLine(c, d)}${nAway ? `<div class="sub">${nAway} länger abwesend (nicht mitgezählt)</div>` : ''}</div>
     <div class="list">${rows}</div>
     <p class="hint">${sport ? '' : '„zu spät“, „fehlt“ und „HA“ (Hausaufgabe fehlt) gelten für den oben gewählten Tag (◀ ▶ wechselt den Tag); noch einmal tippen nimmt den Eintrag zurück. ✎ für krank, eine Notiz oder einen anderen Tag. Beiträge (++ bis −−) trägst du über ✋ oder im Tab „Mitarbeit“ ein, Verhalten (VH) im Tab „Mitarbeit“. Name antippen öffnet die Schülerseite. '}Noten siehst du nur im Tab „Noten“. Längere Abwesenheit${sport ? ' und Sportbefreiung' : ''} stellst du beim Schüler über ✎ oben rechts ein.</p>` :`<div class="card empty">Noch keine Schüler. Füge sie einzeln hinzu oder importiere eine Klassenliste (PDF oder Text).</div>`}
     <div class="btns"><button class="btn pri" onclick="A.addStudent('${c.id}')">+ Schüler</button><button class="btn" onclick="A.importStudents('${c.id}')">📄 Liste importieren</button></div>`;
@@ -809,9 +809,9 @@ function sportDay(c) {
       <div class="seg ${ex || (r && r.status === 'befreit') ? 'tight' : ''}">${['aktiv', 'passiv', 'fehlt'].concat(ex || (r && r.status === 'befreit') ? ['befreit'] : []).map(k => `<button class="${r && r.status === k ? 'on ' + k : ''}" onclick="A.att('${c.id}','${s.id}','status','${k}')">${k}</button>`).join('')}</div>
       <button class="kitbtn slim ${r && r.kit || ''}" onclick="A.att('${c.id}','${s.id}','kit')" aria-label="Sportzeug: ${r && r.kit === 'vergessen' ? 'vergessen' : r && r.kit === 'dabei' ? 'dabei' : 'noch nicht eingetragen'}">${r && r.kit === 'vergessen' ? '👕 ✗' : r && r.kit === 'dabei' ? '👕 ✓' : '👕 ?'}</button>
       <button type="button" class="mbtn vh slim" onclick="A.vh('${c.id}','${s.id}')" aria-label="Verhalten dokumentieren">VH</button></div>`; }).join('');
-  return `${dateBar()}<div class="card">
+  return `${dateBar()}<div class="card">${presenceLine(c, d)}
     <button class="btn pri block mt" onclick="A.attAll('${c.id}')">Alle übrigen: aktiv + Sportzeug dabei</button>
-    <p class="hint" style="margin-bottom:0"><span class="pl">aktiv ${cnt('aktiv')}</span> · <span class="pv">passiv ${cnt('passiv')}</span> ·<span class="mi">fehlt ${cnt('fehlt')}</span>${cnt('befreit') ? ` · befreit ${cnt('befreit')}` : ''} · 👕 vergessen ${verg}${offen ? ` · <b>${offen} noch offen</b>` : ''}<br>Tipp: Erst „Alle übrigen“ tippen, dann nur die Ausnahmen ändern. Schüler mit Sportbefreiung werden dabei als „befreit“ eingetragen. „Sportzeug vergessen“ setzt automatisch auf passiv. 👕 ✓ = Sportzeug dabei, 👕 ✗ = vergessen. VH = Verhalten dokumentieren (fair, unfair, stört …). Name antippen für eine Notiz.</p></div>
+    <p class="hint" style="margin-bottom:0"><span class="pl">aktiv ${cnt('aktiv')}</span> · <span class="pv">passiv ${cnt('passiv')}</span> · <span class="mi">fehlt ${cnt('fehlt')}</span>${cnt('befreit') ? ` · befreit ${cnt('befreit')}` : ''} · 👕 vergessen ${verg}${offen ? ` · <b>${offen} noch offen</b>` : ''}<br>Tipp: Erst „Alle übrigen“ tippen, dann nur die Ausnahmen ändern. Schüler mit Sportbefreiung werden dabei als „befreit“ eingetragen. „Sportzeug vergessen“ setzt automatisch auf passiv. 👕 ✓ = Sportzeug dabei, 👕 ✗ = vergessen. VH = Verhalten dokumentieren (fair, unfair, stört …). Name antippen für eine Notiz.</p></div>
     <div class="list">${rows}</div>`;
 }
 function attRec(cid, sid, d) {
@@ -850,6 +850,14 @@ A.attNote = (cid, sid) => {
 };
 /* Fehlen in Klassen ohne Sport: ein Eintrag „fehlt“ pro Schüler und Tag (gleiche Tabelle wie die Sportstunden). */
 const isAbsent = (sid, d) => db.attendance.some(a => a.studentId === sid && a.date === d && a.status === 'fehlt');
+// „X von Y anwesend“ für einen Tag: Y = Schüler ohne längere Abwesenheit, X = davon nicht „fehlt“/„krank“.
+function presenceLine(c, d) {
+  const act = c.students.filter(s => !isAway(s, d)), abs = act.filter(s => isAbsent(s.id, d));
+  const sick = abs.filter(s => (attOf(s.id, d) || {}).reason === 'krank').length;
+  const when = d === today() ? 'heute' : 'am ' + fmtShort(d);
+  if (!abs.length) return `<b>${act.length} Schüler</b> <span class="sub">· ${when} niemand als fehlend markiert</span>`;
+  return `<div style="font-size:18px"><b>${act.length - abs.length} von ${act.length} anwesend</b></div><div class="sub"><span class="mi">${abs.length} ${abs.length === 1 ? 'fehlt' : 'fehlen'} ${when}</span>${sick ? ` (davon ${sick} krank)` : ''}: ${abs.map(s => h(s.first)).join(', ')}</div>`;
+}
 // Letzter Tag vor d, an dem in dieser Klasse irgendetwas eingetragen wurde (= letzte erfasste Stunde).
 function lastLesson(c, d) {
   let m = '';
@@ -1069,6 +1077,8 @@ function tabGrades(c) {
     <p class="hint">Gewichtung groß : klein = ${c.wBig} : ${c.wSmall}. Tendenzen: 2+ = 1,75 · 2− = 2,25.</p></div>
     <button class="btn block" onclick="A.exportCsv('${c.id}')">⬇︎ Export als CSV (Noten + alle Einträge)</button>` : ''}`;
 }
+// Namen in Noten- und Messlisten: in Sportklassen Vorname zuerst (Sortierung bleibt nach Nachname).
+const gradeName = (c, s) => c.type === 'sport' ? `<b>${h(s.first)}</b> ${h(s.last)}` : `<b>${h(s.last)}</b>, ${h(s.first)}`;
 function kindOptions(sel) { return KINDS.map(([k]) => `<option ${k === sel ? 'selected' : ''}>${k}</option>`).join(''); }
 function catSelect(sel) { return `<select name="cat"><option value="gross" ${sel === 'gross' ? 'selected' : ''}>groß (Schulaufgabe)</option><option value="klein" ${sel === 'klein' ? 'selected' : ''}>klein (Ex, Abfrage, Referat …)</option></select>`; }
 A.kindChanged = sel => {
@@ -1095,7 +1105,7 @@ A.editGroup = (cid, gid) => {
     <label>Datum<input type="date" name="date" value="${g0.date}"></label></div>
     <label>Gewicht innerhalb der Kategorie<input name="weight" type="number" step="0.5" min="0.5" value="${g0.weight}"></label>
     <p class="hint">Noten 1–6, Tendenz mit + oder − (z. B. 2-). Leer lassen = keine Note (z. B. gefehlt). Enter springt zum nächsten Feld.</p>
-    ${sortStudents(c.students).map(s => `<div class="gi-row"><span class="ell"><b>${h(s.last)}</b>, ${h(s.first)}</span><input class="gin" name="g_${s.id}" value="${h(val(s.id))}" autocomplete="off" autocapitalize="off" enterkeyhint="next" oninput="A.liveAvg()"></div>`).join('')}
+    ${sortStudents(c.students).map(s => `<div class="gi-row"><span class="ell">${gradeName(c, s)}</span><input class="gin" name="g_${s.id}" value="${h(val(s.id))}" autocomplete="off" autocapitalize="off" enterkeyhint="next" oninput="A.liveAvg()"></div>`).join('')}
     <p class="hint" id="liveAvg" style="margin-top:10px"></p>`, {
     onSave: f => {
       const vals = []; let bad = false;
@@ -1153,7 +1163,7 @@ function measRows(c, m) {
   const n = measTries(m);
   return sortStudents(c.students).map(s => {
     const v = m.vals[s.id] || {}, g = db.grades.find(x => x.groupId === m.id && x.studentId === s.id), best = measBest(m, s.id);
-    return `<div class="measrow ${isAway(s, m.date) ? 'away' : ''}"><div class="row"><span class="grow ell"><b>${h(s.last)}</b>, ${h(s.first)}</span><span class="sub" id="mb_${s.id}">${best ? 'Bestwert ' + h(best) : ''}</span></div>
+    return `<div class="measrow ${isAway(s, m.date) ? 'away' : ''}"><div class="row"><span class="grow ell">${gradeName(c, s)}</span><span class="sub" id="mb_${s.id}">${best ? 'Bestwert ' + h(best) : ''}</span></div>
       <div class="row measin">${Array.from({ length: n }, (_, i) => `<input class="min" data-col="${i + 1}" data-sid="${s.id}" value="${h(v[i + 1] || '')}" placeholder="V${i + 1}" inputmode="decimal" autocomplete="off" enterkeyhint="next" onchange="A.measSave()" aria-label="Versuch ${i + 1}">`).join('')}<input class="min note" data-col="g" data-sid="${s.id}" value="${h(g ? g.label : '')}" placeholder="Note" autocomplete="off" autocapitalize="off" enterkeyhint="next" onchange="A.measSave()" aria-label="Note"></div></div>`;
   }).join('');
 }
