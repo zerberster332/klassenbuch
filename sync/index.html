@@ -77,6 +77,17 @@ nav.tabs{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--ca
 nav.tabs a{flex:1;text-align:center;padding:7px 0 6px;color:var(--muted);text-decoration:none;font-size:12px;max-width:160px;margin:0 auto}
 nav.tabs a .ti{display:block;font-size:20px;line-height:1.2}
 nav.tabs a.on{color:var(--pri);font-weight:700}
+nav.tabs.six a{font-size:11px;white-space:nowrap}
+.tcount{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.tcount button{height:52px;font-size:22px;font-weight:700;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+.tcount button.on{background:var(--pri);color:var(--pri-fg);border-color:var(--pri)}
+.teams{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.team{background:var(--card);border:1px solid var(--line);border-left:8px solid var(--tc);border-radius:12px;padding:10px 12px}
+.team h3{margin:0 0 6px;font-size:16px}
+.team ol{margin:0;padding-left:22px;line-height:1.55}
+.pick{display:flex;flex-wrap:wrap;gap:6px}
+.pick button{border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:16px;padding:7px 11px;font-size:14px}
+.pick button.out{opacity:.45;text-decoration:line-through}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:20;display:flex;align-items:flex-end;justify-content:center}
 .hidden{display:none!important}
 .sheet{background:var(--card);width:100%;max-width:640px;max-height:94vh;max-height:94dvh;border-radius:16px 16px 0 0;display:flex;flex-direction:column}
@@ -591,17 +602,19 @@ A.typeChanged = sel => {
 
 /* ---------- Klassenansicht ---------- */
 let TABS = [];
-function tabsFor(c) { return [['schueler', '👥', 'Schüler'], c.type === 'sport' ? ['mitarbeit', '🏃', 'Stunde'] : ['mitarbeit', '✋', 'Mitarbeit'], ['noten', '📝', 'Noten'], ['todos', '☑️', 'To-dos'], ['mehr', '⋯', 'Mehr']]; }
+function tabsFor(c) { return c.type === 'sport'
+  ? [['schueler', '👥', 'Schüler'], ['mitarbeit', '🏃', 'Stunde'], ['teams', '🎲', 'Teams'], ['noten', '📝', 'Noten'], ['todos', '☑️', 'To-dos'], ['mehr', '⋯', 'Mehr']]
+  : [['schueler', '👥', 'Schüler'], ['mitarbeit', '✋', 'Mitarbeit'], ['noten', '📝', 'Noten'], ['todos', '☑️', 'To-dos'], ['mehr', '⋯', 'Mehr']]; }
 function renderClass(c, tab) {
   TABS = tabsFor(c);
   if (!TABS.some(t => t[0] === tab)) tab = 'schueler';
   if (ui.tab && ui.tab.cid !== c.id) ui.mDate = null; // andere Klasse: wieder mit heute beginnen
   ui.tab = { cid: c.id, tab }; // für den Zurück-Knopf der Schülerseite
-  const body = { schueler: tabStudents, mitarbeit: tabContrib, noten: tabGrades, todos: tabTodos, mehr: tabMore }[tab](c);
+  const body = { schueler: tabStudents, mitarbeit: tabContrib, teams: tabTeams, noten: tabGrades, todos: tabTodos, mehr: tabMore }[tab](c);
   const open = openTodos(c);
   const fab = c.type !== 'sport' && tab !== 'mitarbeit' && c.students.length ? `<button class="fab" onclick="A.ubClass('${c.id}')" aria-label="Beiträge eintragen" title="Beiträge eintragen">✋</button>` : '';
   app.innerHTML = header(c.name + (c.subject ? ' · ' + c.subject : ''), '#/', [['🔒', 'A.lock()', 'Sperren']]) + `<main>${body}</main>` + fab +
-    `<nav class="tabs">${TABS.map(([k, i, l]) => `<a href="#/c/${c.id}/${k}" class="${k === tab ? 'on' : ''}" ${k === tab ? 'aria-current="page"' : ''}><span class="ti" aria-hidden="true">${i}</span>${l}${k === 'todos' && open ? ` (${open})` : ''}</a>`).join('')}</nav>`;
+    `<nav class="tabs${TABS.length > 5 ? ' six' : ''}">${TABS.map(([k, i, l]) => `<a href="#/c/${c.id}/${k}" class="${k === tab ? 'on' : ''}" ${k === tab ? 'aria-current="page"' : ''}><span class="ti" aria-hidden="true">${i}</span>${l}${k === 'todos' && open ? ` (${open})` : ''}</a>`).join('')}</nav>`;
 }
 function tabStudents(c) {
   const sts = sortStudents(c.students);
@@ -820,6 +833,58 @@ function sportDay(c) {
     <p class="hint" style="margin-bottom:0"><span class="pl">aktiv ${cnt('aktiv')}</span> · <span class="pv">passiv ${cnt('passiv')}</span> · <span class="mi">fehlt ${cnt('fehlt')}</span>${cnt('befreit') ? ` · befreit ${cnt('befreit')}` : ''} · 👕 vergessen ${verg}${offen ? ` · <b>${offen} noch offen</b>` : ''}<br>Tipp: Erst „Alle übrigen“ tippen, dann nur die Ausnahmen ändern. Schüler mit Sportbefreiung werden dabei als „befreit“ eingetragen. „Sportzeug vergessen“ setzt automatisch auf passiv. 👕 ✓ = Sportzeug dabei, 👕 ✗ = vergessen. VH = Verhalten dokumentieren (fair, unfair, stört …). Name antippen für eine Notiz.</p></div>
     <div class="list">${rows}</div>`;
 }
+/* ---------- Teams (Sport): Zufallseinteilung, nur im Speicher, wird nicht gespeichert ---------- */
+const TEAM_COLORS = [['Rot', '#d32f2f'], ['Blau', '#1e63c8'], ['Gelb', '#e0b000'], ['Grün', '#2e9d44'], ['Orange', '#ef7a12'], ['Lila', '#8e44ad'], ['Weiß', '#9aa4b2'], ['Schwarz', '#333']];
+const teamState = cid => (ui.teams = ui.teams || {})[cid] || (ui.teams[cid] = { n: 0, list: null, over: {} });
+// Wer spielt mit? Standard: heute nicht fehlend, nicht passiv/befreit, nicht länger abwesend. Antippen überschreibt das.
+function teamPlays(c, s, st) {
+  if (s.id in st.over) return st.over[s.id];
+  const d = today(), r = attOf(s.id, d);
+  if (isAway(s, d) || isExempt(s, d)) return false;
+  return !(r && ['fehlt', 'passiv', 'befreit'].includes(r.status));
+}
+function shuffled(arr) {
+  const a = [...arr], rnd = new Uint32Array(a.length);
+  crypto.getRandomValues(rnd);
+  for (let i = a.length - 1; i > 0; i--) { const j = rnd[i] % (i + 1); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+function tabTeams(c) {
+  const st = teamState(c.id);
+  const sts = gradeSort(c), players = sts.filter(s => teamPlays(c, s, st));
+  const counts = [2, 3, 4, 5, 6, 7, 8];
+  const byId = new Map(c.students.map(s => [s.id, s]));
+  let res = '';
+  if (st.list) res = `<div class="teams mt">${st.list.map((ids, i) => { const [nm, col] = TEAM_COLORS[i % TEAM_COLORS.length];
+    return `<div class="team" style="--tc:${col}"><h3>Team ${nm} <span class="sub">(${ids.length})</span></h3><ol>${ids.map(id => byId.get(id)).filter(Boolean).map(s => `<li>${h(s.first)} <span class="sub">${h(s.last)}</span></li>`).join('')}</ol></div>`; }).join('')}</div>
+    <button class="btn pri block mt" onclick="A.teamsMake('${c.id}',${st.n})">🎲 Neu mischen</button>`;
+  return `<div class="card"><h3 style="margin-top:0">Wie viele Teams?</h3>
+    <div class="tcount">${counts.map(n => `<button class="${st.list && st.n === n ? 'on' : ''}" ${n > players.length ? 'disabled' : ''} onclick="A.teamsMake('${c.id}',${n})">${n}</button>`).join('')}</div>
+    <p class="hint" style="margin-bottom:0"><b>${players.length} Mitspieler</b> · Fehlende, Passive und Befreite von heute sind automatisch draußen.</p></div>
+    ${res}
+    <details class="card mt" ${st.pickOpen ? 'open' : ''} ontoggle="A.teamPick('${c.id}',this.open)"><summary><b>Wer spielt mit?</b> <span class="sub">${players.length} von ${c.students.length} · antippen zum Ändern</span></summary>
+    <div class="pick mt">${sts.map(s => `<button class="${teamPlays(c, s, st) ? '' : 'out'}" onclick="A.teamToggle('${c.id}','${s.id}')">${h(s.first)} ${h(s.last.charAt(0))}.</button>`).join('')}</div></details>`;
+}
+A.teamsMake = (cid, n) => {
+  const c = getClass(cid), st = teamState(cid);
+  const ids = shuffled(gradeSort(c).filter(s => teamPlays(c, s, st)).map(s => s.id));
+  if (!n || ids.length < n) { st.list = null; render(); return; }
+  st.n = n; st.list = Array.from({ length: n }, () => []);
+  ids.forEach((id, i) => st.list[i % n].push(id));
+  render();
+};
+A.teamPick = (cid, open) => { teamState(cid).pickOpen = open; };
+A.teamToggle = (cid, sid) => {
+  const c = getClass(cid), st = teamState(cid), s = c.students.find(x => x.id === sid);
+  const plays = st.over[sid] = !teamPlays(c, s, st);
+  // Bestehende Teams nicht neu mischen: Wer rausfällt, wird entfernt; wer dazukommt, kommt ins kleinste Team.
+  if (st.list) {
+    st.list.forEach(t => { const i = t.indexOf(sid); if (i >= 0) t.splice(i, 1); });
+    if (plays) st.list.reduce((a, b) => b.length < a.length ? b : a).push(sid);
+  }
+  st.pickOpen = true; render();
+  toast(plays ? `${s.first} spielt mit${st.list ? ' (ins kleinste Team)' : ''}.` : `${s.first} spielt nicht mit.`);
+};
 function attRec(cid, sid, d) {
   let r = db.attendance.find(a => a.studentId === sid && a.date === d);
   if (!r) { r = { id: uid(), classId: cid, studentId: sid, date: d, status: null, kit: null, note: '' }; db.attendance.push(r); }
