@@ -1140,7 +1140,7 @@ function tabGrades(c) {
   const meas = db.measures.filter(m => m.classId === c.id).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   const measList = meas.map(m => { const nv = sts.filter(s => m.vals[s.id]).length, ng = db.grades.filter(g => g.groupId === m.id).length;
     return `<div class="item tap" onclick="A.editMeasure('${c.id}','${m.id}')"><span aria-hidden="true">⏱</span><div class="grow"><div class="ell"><b>${h(m.title || 'Messung ohne Titel')}</b></div><div class="sub">${fmtDate(m.date)} · ${measTries(m)} ${measTries(m) === 1 ? 'Versuch' : 'Versuche'}${m.unit ? ' · ' + h(m.unit) : ''} · ${nv} von ${sts.length} gemessen</div></div><span class="tag" ${ng ? '' : 'style="color:var(--late);border-color:var(--late)"'}>${ng ? ng + ' Noten' : 'Noten offen'}</span></div>`; }).join('');
-  return `<div class="btns"><button class="btn pri" onclick="A.editGroup('${c.id}')">+ Leistungsnachweis (ganze Klasse)</button><button class="btn" onclick="A.editMeasure('${c.id}')">⏱ + Messung (Zeiten, Weiten)</button></div>
+  return `<div class="btns"><button class="btn pri" onclick="A.editGroup('${c.id}')">+ Leistungsnachweis (ganze Klasse)</button>${c.type === 'sport' ? `<button class="btn" onclick="A.editMeasure('${c.id}')">⏱ + Messung (Zeiten, Weiten)</button>` : ''}</div>
     ${meas.length ? `<div class="sec">Messungen</div><div class="list">${measList}</div>` : ''}
     <div class="sec">Leistungsnachweise</div>
     ${groups.length ? `<div class="list">${list}</div>` : '<div class="card empty">Noch keine Noten. Lege einen Leistungsnachweis für die Klasse an oder trage Einzelnoten beim jeweiligen Schüler ein.</div>'}
